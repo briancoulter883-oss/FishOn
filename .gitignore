@@ -1,0 +1,9 @@
+# Secrets — never commit
+FishOn/Secrets.swift
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+.DS_Store
+build/
+DerivedData/
