@@ -2,8 +2,6 @@
 //  BoatSpreadView.swift
 //  FishOn
 //
-//  Created by Brian Coulter on 11/11/26.
-//
 
 import SwiftUI
 import Combine
@@ -12,13 +10,16 @@ struct RodPos {
     let id: String
     let label: String
     let side: String?
-    let x: CGFloat   // 0..1 across the 250-wide zone
-    let y: CGFloat   // 0..1 down the 200-tall zone
+    let x: CGFloat
+    let y: CGFloat
 }
 
 struct BoatSpreadView: View {
     @ObservedObject var fights: FightStore
+    var beerCount: Int = 0
+    var tributeCount: Int = 0
     let onTap: (String) -> Void
+    var onRitual: (String) -> Void = { _ in }
 
     @State private var tick = Date()
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -35,13 +36,11 @@ struct BoatSpreadView: View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             ZStack {
-                // Hull
                 HullShape()
                     .fill(Color(red: 0.094, green: 0.373, blue: 0.647))
                     .overlay(HullShape().stroke(Color(red: 0.047, green: 0.267, blue: 0.486), lineWidth: 1.5))
                     .frame(width: w*0.34, height: h*0.95)
 
-                // Center "FISH ON" label
                 VStack(spacing: 2) {
                     Image(systemName: "fish.fill").font(.system(size: 22))
                     Text("FISH ON").font(.system(size: 11, weight: .heavy)).tracking(1)
@@ -49,7 +48,14 @@ struct BoatSpreadView: View {
                 .foregroundStyle(Color(red: 0.902, green: 0.945, blue: 0.984))
                 .position(x: w*0.5, y: h*0.30)
 
-                // Rod buttons
+                // Superstition buttons in the V corners
+                ritualButton(symbol: "mug.fill", emoji: nil, count: beerCount,
+                             bg: Color(red: 0.937, green: 0.624, blue: 0.153), kind: "beer")
+                    .position(x: w*0.085, y: h*0.90)
+                ritualButton(symbol: nil, emoji: "🔱", count: tributeCount,
+                             bg: Color(red: 0.0, green: 0.48, blue: 0.56), kind: "tribute")
+                    .position(x: w*0.915, y: h*0.90)
+
                 ForEach(rods, id: \.id) { rod in
                     rodButton(rod)
                         .position(x: w*rod.x, y: h*rod.y)
@@ -81,13 +87,38 @@ struct BoatSpreadView: View {
         .buttonStyle(.plain)
     }
 
+    @ViewBuilder
+    private func ritualButton(symbol: String?, emoji: String?, count: Int, bg: Color, kind: String) -> some View {
+        Button { onRitual(kind) } label: {
+            ZStack(alignment: .topTrailing) {
+                Group {
+                    if let symbol { Image(systemName: symbol).font(.system(size: 18)) }
+                    else if let emoji { Text(emoji).font(.system(size: 20)) }
+                }
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(bg))
+                .overlay(Circle().stroke(.white.opacity(0.7), lineWidth: 1.5))
+
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(bg)
+                        .frame(minWidth: 16, minHeight: 16)
+                        .background(Circle().fill(.white))
+                        .offset(x: 5, y: -5)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
     private func fightTime(_ start: Date) -> String {
         let s = max(0, Int(tick.timeIntervalSince(start)))
         return s >= 60 ? "\(s/60):\(String(format: "%02d", s%60))" : "\(s)s"
     }
 }
 
-// Simple boat hull shape
 struct HullShape: Shape {
     func path(in r: CGRect) -> Path {
         var p = Path()

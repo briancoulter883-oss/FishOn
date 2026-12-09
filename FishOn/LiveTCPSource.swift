@@ -2,8 +2,6 @@
 //  LiveTCPSource.swift
 //  FishOn
 //
-//  Created by Brian Coulter on 11/11/26.
-//
 
 import Foundation
 import Network
@@ -39,9 +37,24 @@ final class LiveTCPSource: NMEASource {
         conn = nil
     }
 
+    // Pin the socket to Wi-Fi (so iOS keeps YDWG traffic on it even when
+    // cellular is the default route) and keep the link alive with TCP keepalives.
+    private func makeParams() -> NWParameters {
+        let tcp = NWProtocolTCP.Options()
+        tcp.enableKeepalive = true
+        tcp.keepaliveIdle = 10
+        tcp.keepaliveInterval = 5
+        tcp.keepaliveCount = 3
+        tcp.noDelay = true
+        tcp.connectionTimeout = 10
+        let p = NWParameters(tls: nil, tcp: tcp)
+        p.requiredInterfaceType = .wifi
+        return p
+    }
+
     private func connect() {
         guard running else { return }
-        let c = NWConnection(host: host, port: port, using: .tcp)
+        let c = NWConnection(host: host, port: port, using: makeParams())
         conn = c
         c.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
@@ -66,7 +79,7 @@ final class LiveTCPSource: NMEASource {
     private func retry() {
         guard running else { return }
         conn?.cancel()
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5) { [weak self] in
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3) { [weak self] in
             self?.connect()
         }
     }
@@ -92,7 +105,6 @@ final class LiveTCPSource: NMEASource {
     }
 
     private func drainLines() {
-        // Split on newline, keep the trailing partial line in the buffer.
         while let nl = buffer.firstIndex(of: 0x0A) {
             let lineData = buffer.subdata(in: buffer.startIndex..<nl)
             buffer.removeSubrange(buffer.startIndex...nl)

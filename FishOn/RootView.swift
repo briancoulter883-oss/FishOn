@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct RootView: View {
     @Environment(\.modelContext) private var ctx
@@ -17,6 +18,11 @@ struct RootView: View {
     @StateObject private var weather = WeatherService()
     @StateObject private var current = CurrentModel()
     @StateObject private var fights = FightStore()
+    @StateObject private var trips = TripManager()
+
+    @Query(sort: \Trip.startTs, order: .reverse) private var allTrips: [Trip]
+    @Query(sort: \RitualEvent.timestamp, order: .reverse) private var allRituals: [RitualEvent]
+    @Query(sort: \CatchRecord.timestamp, order: .reverse) private var allCatches: [CatchRecord]
 
     @State private var fetchedForFix = false
     @State private var resolving: String? = nil   // rod being resolved
@@ -32,7 +38,7 @@ struct RootView: View {
             SetupView(boat: boat, loc: loc, current: current, tide: tide)
                 .tabItem { Label("Setup", systemImage: "gearshape") }
         }
-        .onAppear { boat.startDemo(); loc.start() }
+        .onAppear { boat.startPreferred(); loc.start(); trips.refreshCurrent(ctx); UIApplication.shared.isIdleTimerDisabled = true }
         .onChange(of: loc.hasFix) { _, has in
             if has && !fetchedForFix { fetchedForFix = true; fetchEnv() }
         }
@@ -57,11 +63,8 @@ struct RootView: View {
                     currentCard
                     envGrid
                     Divider()
-                    HStack {
-                        Text("TODAY'S LOG").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    LogView()
+                    tripBar
+                    LogView(tripID: trips.currentTripID)
                 }
                 .padding(.horizontal)
             }
@@ -72,14 +75,14 @@ struct RootView: View {
     private var headingDisplay: Double? {
         guard let u = boat.data.headingUpdated,
               Date().timeIntervalSince(u) < 5 else { return nil }  // stale > 5s → "—"
-        return boat.data.heading
+        return boat.smoothedHeading ?? boat.data.heading
     }
     // MARK: - Sections
 
     private var instrumentStrip: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 8) {
             instr("HDG", headingDisplay, "°T", 0)
-            instr("SOG", loc.sogKts.map { $0 * 1.15078 }, "mph", 1)
+            instr("SOG", loc.sogKts.map { $0.ktsToMph }, "mph", 1)
             instr("RPM", boat.data.rpm, "", 0)
             instr("DEPTH", boat.data.depthFt, "ft", 0)
             instr("WATER", boat.data.waterTempF, "°F", 0)
@@ -88,7 +91,10 @@ struct RootView: View {
     }
 
     private var boatSpread: some View {
-        BoatSpreadView(fights: fights) { rod in
+        BoatSpreadView(fights: fights,
+                       beerCount: beerCount,
+                       tributeCount: tributeCount,
+                       onTap: { rod in
             if fights.fight(for: rod) != nil {
                 resolving = rod                    // tap a fighting rod → resolve
             } else {
@@ -96,14 +102,14 @@ struct RootView: View {
                                                 weather: weather, current: current)
                 fights.strike(rod: rod, snapshot: snap)   // new strike
             }
-        }
+        }, onRitual: { kind in logRitual(kind) })
     }
 
     private var currentCard: some View {
         let txt: String = {
-            if let c = current.current(rpm: boat.data.rpm, headingDeg: boat.data.heading,
+            if let c = current.current(rpm: boat.data.rpm, headingDeg: boat.smoothedHeading ?? boat.data.heading,
                                        sogKts: loc.sogKts, cogDeg: loc.cogDeg) {
-                return String(format: "%.2f kts · %@ (%.0f°)", c.speedKts, c.dir, c.setDeg)
+                return String(format: "%.1f mph · %@ (%.0f°)", c.speedKts.ktsToMph, c.dir, c.setDeg)
             }
             return "— below 3 mph (not trolling)"
         }()
@@ -168,6 +174,45 @@ struct RootView: View {
 
     // MARK: - Actions
 
+    // MARK: - Trips & rituals
+
+    private var currentTrip: Trip? { allTrips.first { $0.id == trips.currentTripID } }
+    private var tripCatches: [CatchRecord] {
+        guard let tid = trips.currentTripID else { return [] }
+        return allCatches.filter { $0.tripID == tid }
+    }
+    private var tripRituals: [RitualEvent] {
+        guard let tid = trips.currentTripID else { return [] }
+        return allRituals.filter { $0.tripID == tid }
+    }
+    private var beerCount: Int { tripRituals.filter { $0.kind == "beer" }.count }
+    private var tributeCount: Int { tripRituals.filter { $0.kind == "tribute" }.count }
+
+    private var tripBar: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(currentTrip?.name ?? "No trip open")
+                    .font(.caption.weight(.semibold))
+                Text("\(tripCatches.count) fish · \(beerCount) 🍺 · \(tributeCount) 🔱")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(trips.currentTripID == nil ? "Start trip" : "End trip") {
+                if trips.currentTripID == nil { trips.startNewTrip(ctx) }
+                else { trips.endCurrentTrip(ctx) }
+            }
+            .font(.caption.weight(.medium))
+            .buttonStyle(.bordered)
+        }
+    }
+
+    private func logRitual(_ kind: String) {
+        let tid = trips.ensureOpenTrip(ctx)
+        let r = RitualEvent(kind: kind, lat: loc.lat, lon: loc.lon, tripID: tid)
+        ctx.insert(r)
+        try? ctx.save()
+    }
+
     private func fetchEnv() {
         guard let la = loc.lat, let lo = loc.lon else { return }
         Task {
@@ -177,6 +222,7 @@ struct RootView: View {
     }
 
     private func saveCatch(_ rec: CatchRecord, rod: String) {
+        rec.tripID = trips.ensureOpenTrip(ctx)
         ctx.insert(rec)
         try? ctx.save()
         fights.clear(rod: rod)

@@ -2,29 +2,30 @@
 //  LogView.swift
 //  FishOn
 //
-//  Created by Brian Coulter on 11/12/26.
-//
 
 import SwiftUI
 import SwiftData
 
 struct LogView: View {
+    let tripID: UUID?
     @Query(sort: \CatchRecord.timestamp, order: .reverse) private var allCatches: [CatchRecord]
 
-    // Only today's events
-    private var today: [CatchRecord] {
-        allCatches.filter { Calendar.current.isDateInToday($0.timestamp) }
+    private var shown: [CatchRecord] {
+        guard let tid = tripID else { return [] }
+        return allCatches.filter { $0.tripID == tid }
     }
 
     var body: some View {
-        if today.isEmpty {
-            Text("No catches yet — tap a rod on the strike")
+        if shown.isEmpty {
+            Text(tripID == nil
+                 ? "No trip open — a strike or a beer starts one"
+                 : "No catches yet — tap a rod on the strike")
                 .font(.footnote).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 20)
         } else {
             VStack(spacing: 8) {
-                ForEach(today) { c in
+                ForEach(shown) { c in
                     CatchRow(c: c)
                 }
             }
@@ -69,7 +70,7 @@ struct CatchRow: View {
     }
     private var currentStr: String? {
         guard let k = c.currentKts, let d = c.currentDir else { return nil }
-        return String(format: "%.2f kts %@", k, d)
+        return String(format: "%.1f mph %@", k.ktsToMph, d)
     }
 
     var body: some View {

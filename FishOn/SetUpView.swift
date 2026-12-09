@@ -17,6 +17,11 @@ struct SetupView: View {
     @ObservedObject var current: CurrentModel
     @ObservedObject var tide: TideService
 
+    private var smoothingBinding: Binding<Int> {
+        Binding(get: { UserDefaults.standard.object(forKey: "smoothLevel") as? Int ?? 2 },
+                set: { UserDefaults.standard.set($0, forKey: "smoothLevel") })
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -42,7 +47,7 @@ struct SetupView: View {
                         Spacer()
                         VStack(alignment: .leading) {
                             Text("Current SOG").font(.caption).foregroundStyle(.secondary)
-                            Text(loc.sogKts.map { String(format: "%.2f kts", $0) } ?? "—")
+                            Text(loc.sogKts.map { String(format: "%.1f mph", $0.ktsToMph) } ?? "—")
                                 .font(.title3.monospacedDigit())
                         }
                     }
@@ -66,7 +71,7 @@ struct SetupView: View {
                             HStack {
                                 Text(String(format: "%.0f RPM", p.rpm))
                                 Spacer()
-                                Text(String(format: "%.2f kts", p.sog)).foregroundStyle(.secondary)
+                                Text(String(format: "%.1f mph", p.sog.ktsToMph)).foregroundStyle(.secondary)
                             }
                         }
                         .onDelete { idx in
@@ -80,6 +85,16 @@ struct SetupView: View {
                     }
                 }
 
+                Section("GPS smoothing") {
+                    Picker("Smoothing", selection: smoothingBinding) {
+                        Text("Off").tag(0)
+                        Text("Light").tag(1)
+                        Text("Medium").tag(2)
+                        Text("Heavy").tag(3)
+                    }
+                    Text("Damps speed/heading jitter from pitch and roll. Heavier is steadier but slower to react.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Section("Tide station") {
                     HStack {
                         Text("Station")

@@ -2,8 +2,6 @@
 //  NMEASource.swift
 //  FishOn
 //
-//  Created by Brian Coulter on 11/11/26.
-//
 
 import Foundation
 import Combine
@@ -21,7 +19,6 @@ final class DemoSource: NMEASource {
     private var timer: Timer?
     private var idx = 0
 
-    // A slice of your real capture (engines running).
     private let lines = [
         "$YDHDG,214.7,,,,*54",
         "$YDRPM,E,0,656.2,,A*63",
@@ -56,13 +53,36 @@ final class BoatModel: ObservableObject {
     @Published var data = BoatData()
     @Published var status = "idle"
     @Published var live = false
+    @Published var smoothedHeading: Double? = nil   // circular-EMA heading
+
+    private var hdgSin = 0.0, hdgCos = 0.0, hdgInit = false
     private var source: NMEASource?
+
+    private func apply(_ d: BoatData) {
+        self.data = d
+        if let h = d.heading {
+            let a = Smoothing.alpha(), rad = Double.pi/180
+            let s = sin(h*rad), c = cos(h*rad)
+            if !hdgInit { hdgSin = s; hdgCos = c; hdgInit = true }
+            else { hdgSin = hdgSin*(1-a) + s*a; hdgCos = hdgCos*(1-a) + c*a }
+            var deg = atan2(hdgSin, hdgCos) * 180 / Double.pi
+            deg = (deg + 360).truncatingRemainder(dividingBy: 360)
+            smoothedHeading = deg
+        }
+    }
+
+    // Start whichever mode was last used (default Live).
+    func startPreferred() {
+        let wantLive = UserDefaults.standard.object(forKey: "sourceLive") as? Bool ?? true
+        wantLive ? startLive() : startDemo()
+    }
 
     func startDemo() {
         stop()
         live = false
         status = "demo"
-        let s = DemoSource { [weak self] d in self?.data = d }
+        UserDefaults.standard.set(false, forKey: "sourceLive")
+        let s = DemoSource { [weak self] d in self?.apply(d) }
         source = s
         s.start()
     }
@@ -71,8 +91,9 @@ final class BoatModel: ObservableObject {
         stop()
         live = true
         status = "connecting…"
+        UserDefaults.standard.set(true, forKey: "sourceLive")
         let s = LiveTCPSource(
-            onData: { [weak self] d in self?.data = d },
+            onData: { [weak self] d in self?.apply(d) },
             onStatus: { [weak self] st in self?.status = st }
         )
         source = s
@@ -83,4 +104,8 @@ final class BoatModel: ObservableObject {
         source?.stop()
         source = nil
     }
+}
+
+extension Double {
+    var ktsToMph: Double { self * 1.15078 }
 }

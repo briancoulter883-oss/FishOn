@@ -113,7 +113,7 @@ struct ResolveSheet: View {
                         LabeledContent("Struck", value: f.strikeTs.formatted(date: .omitted, time: .shortened))
                         if let t = f.snapshot.tide { LabeledContent("Tide", value: t) }
                         if let c = f.snapshot.currentKts {
-                            LabeledContent("Current", value: String(format: "%.2f kts %@", c, f.snapshot.currentDir ?? ""))
+                            LabeledContent("Current", value: String(format: "%.1f mph %@", c.ktsToMph, f.snapshot.currentDir ?? ""))
                         }
                     }
                 }

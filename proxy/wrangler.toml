@@ -1,0 +1,6 @@
+name = "fishon-vision"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+# No secrets here. Set them with:
+#   wrangler secret put ANTHROPIC_API_KEY
+#   wrangler secret put FISHON_APP_SECRET

@@ -13,6 +13,7 @@ import SwiftData
 @Model
 final class CatchRecord {
     var id: UUID
+    var tripID: UUID?
     var timestamp: Date
     var type: String          // "caught" | "release" | "lost"
     var rod: String?          // rigger_port, planer_stbd, shotgun, etc.
@@ -73,3 +74,40 @@ final class CatchRecord {
     }
 }
 
+
+
+@Model
+final class Trip {
+    var id: UUID
+    var name: String
+    var startTs: Date
+    var endTs: Date?           // nil = open
+    var lastActivity: Date
+    var notes: String?
+
+    init(name: String, startTs: Date = Date()) {
+        self.id = UUID()
+        self.name = name
+        self.startTs = startTs
+        self.lastActivity = startTs
+    }
+}
+
+@Model
+final class RitualEvent {
+    var id: UUID
+    var timestamp: Date
+    var kind: String           // "beer" | "tribute"
+    var lat: Double?
+    var lon: Double?
+    var tripID: UUID?
+
+    init(kind: String, lat: Double? = nil, lon: Double? = nil, tripID: UUID? = nil) {
+        self.id = UUID()
+        self.timestamp = Date()
+        self.kind = kind
+        self.lat = lat
+        self.lon = lon
+        self.tripID = tripID
+    }
+}
