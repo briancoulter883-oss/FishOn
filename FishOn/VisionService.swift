@@ -11,7 +11,7 @@ import UIKit
 
 enum VisionService {
     // Set this to your deployed Worker URL (wrangler prints it after `wrangler deploy`).
-    private static let proxyURL = "https://REPLACE-WITH-YOUR-WORKER-URL.workers.dev"
+    private static let proxyURL = "https://fishon-vision.briancoulter.workers.dev"
     // Shared gate; matches FISHON_APP_SECRET on the Worker.
     private static let appSecret = Secrets.proxySecret
 
